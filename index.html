@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Keuangan Keluarga — AI, Rekap, Budget & Kelola Rekening</title>
+  <title>Keuangan Keluarga — AI, Rekap, Budget & Login Aman</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -91,6 +91,14 @@
       cursor: pointer;
       margin-top: 10px;
     }
+    button.btn-danger {
+      background: rgba(244, 63, 94, 0.16);
+      color: var(--danger);
+      font-weight: 600;
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      cursor: pointer;
+      margin-top: 10px;
+    }
     .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .month-picker { width: auto; min-width: 165px; }
     .budget-item {
@@ -151,8 +159,13 @@
 </head>
 <body>
   <div class="container">
-    <h1>Keuangan Keluarga</h1>
-    <div id="modeLabel" class="subtitle">Mode Lokal — Hubungkan Supabase & Gemini API di bawah</div>
+    <div class="row-between">
+      <div>
+        <h1>Keuangan Keluarga</h1>
+        <div id="modeLabel" class="subtitle">Mode Lokal — Hubungkan Supabase & Login di bawah</div>
+      </div>
+      <span id="authBadge" class="badge warn">Belum Login</span>
+    </div>
 
     <!-- Total & Saldo Per Rekening -->
     <div class="card">
@@ -347,9 +360,12 @@
       <div id="txList"></div>
     </div>
 
-    <!-- Koneksi Supabase & Gemini API -->
+    <!-- Koneksi Supabase, Login Akun & Gemini API -->
     <div class="card">
-      <h2 style="font-size:1.0rem;">Pengaturan Koneksi Cloud & AI</h2>
+      <div class="row-between" style="margin-bottom: 10px;">
+        <h2 style="font-size:1.0rem; margin:0;">Pengaturan Koneksi Cloud, Login & AI</h2>
+        <span id="userEmailLabel" class="tx-meta"></span>
+      </div>
       <div class="form-grid">
         <div>
           <label for="sbUrl">Supabase URL</label>
@@ -360,11 +376,22 @@
           <input type="text" id="sbKey" placeholder="sb_publishable_..." />
         </div>
         <div>
+          <label for="authEmail">Email Akun Supabase Anda</label>
+          <input type="email" id="authEmail" placeholder="email@anda.com" />
+        </div>
+        <div>
+          <label for="authPassword">Password Akun Supabase</label>
+          <input type="password" id="authPassword" placeholder="••••••••" />
+        </div>
+        <div>
           <label for="geminiKey">Gemini API Key (untuk Scan Struk & Cerita AI)</label>
           <input type="password" id="geminiKey" placeholder="AIzaSy..." />
         </div>
       </div>
-      <button type="button" class="btn-secondary" onclick="saveCloudConfig()">Simpan Konfigurasi & Muat Data</button>
+      <div class="form-grid">
+        <button type="button" class="btn-primary" id="btnLoginSave" onclick="loginAndSaveConfig()">Login & Muat Data Cloud</button>
+        <button type="button" class="btn-danger hidden" id="btnLogout" onclick="logoutCloud()">Logout Akun</button>
+      </div>
       <div id="sbStatus" class="status"></div>
     </div>
   </div>
@@ -372,6 +399,7 @@
   <script>
     const LOCAL_KEY = "keuangan_keluarga_local_v1";
     const SB_CFG_KEY = "keuangan_keluarga_sb_cfg_v1";
+    const SB_SESSION_KEY = "keuangan_keluarga_sb_session_v1";
     const GEMINI_KEY_STORAGE = "keuangan_keluarga_gemini_key_v1";
     const BUDGET_KEY = "keuangan_keluarga_budgets_v1";
 
@@ -406,7 +434,14 @@
       } catch (e) {}
     }
 
+    function safeRemoveStorage(key) {
+      try {
+        if (window.localStorage) window.localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
     let sbConfig = JSON.parse(safeGetStorage(SB_CFG_KEY) || "null");
+    let sbSession = JSON.parse(safeGetStorage(SB_SESSION_KEY) || "null");
     let geminiApiKey = safeGetStorage(GEMINI_KEY_STORAGE) || "";
     let budgets = JSON.parse(safeGetStorage(BUDGET_KEY) || "null") || structuredClone(defaultBudgets);
     let accounts = structuredClone(defaultAccounts);
@@ -414,6 +449,23 @@
 
     function isSupabaseReady() {
       return Boolean(sbConfig && sbConfig.url && sbConfig.key);
+    }
+
+    function updateAuthBadge() {
+      const badge = document.getElementById("authBadge");
+      const emailLbl = document.getElementById("userEmailLabel");
+      const btnLogout = document.getElementById("btnLogout");
+      if (sbSession && sbSession.access_token) {
+        badge.className = "badge ok";
+        badge.textContent = "Terautentikasi";
+        emailLbl.textContent = sbSession.user?.email ? `Akun: ${sbSession.user.email}` : "Sesi aktif";
+        btnLogout.classList.remove("hidden");
+      } else {
+        badge.className = "badge warn";
+        badge.textContent = "Belum Login";
+        emailLbl.textContent = "";
+        btnLogout.classList.add("hidden");
+      }
     }
 
     function formatRp(num) {
@@ -459,7 +511,7 @@
     async function analyzeWithGemini() {
       const key = (document.getElementById("geminiKey").value || geminiApiKey).trim();
       if (!key) {
-        alert("Isi dulu Gemini API Key pada bagian Pengaturan Koneksi Cloud & AI di bawah.");
+        alert("Isi dulu Gemini API Key pada bagian Pengaturan Koneksi Cloud, Login & AI di bawah.");
         return;
       }
 
@@ -567,18 +619,51 @@
       }
     }
 
-    async function sbFetch(path, options = {}) {
+    async function refreshSupabaseSession() {
+      if (!isSupabaseReady() || !sbSession?.refresh_token) return false;
       const baseUrl = sbConfig.url.replace(/\/+$/, "");
+      try {
+        const res = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
+          method: "POST",
+          headers: {
+            "apikey": sbConfig.key,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ refresh_token: sbSession.refresh_token })
+        });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (data.access_token) {
+          sbSession = data;
+          safeSetStorage(SB_SESSION_KEY, JSON.stringify(sbSession));
+          updateAuthBadge();
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    async function sbFetch(path, options = {}, retried = false) {
+      const baseUrl = sbConfig.url.replace(/\/+$/, "");
+      const bearerToken = sbSession?.access_token ? sbSession.access_token : sbConfig.key;
       const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
         ...options,
         headers: {
           "apikey": sbConfig.key,
-          "Authorization": `Bearer ${sbConfig.key}`,
+          "Authorization": `Bearer ${bearerToken}`,
           "Content-Type": "application/json",
           "Prefer": "return=representation",
           ...(options.headers || {})
         }
       });
+
+      if ((res.status === 401 || res.status === 403) && !retried && sbSession?.refresh_token) {
+        const refreshed = await refreshSupabaseSession();
+        if (refreshed) {
+          return sbFetch(path, options, true);
+        }
+      }
+
       if (!res.ok) {
         const errText = await res.text();
         throw new Error(errText || `HTTP ${res.status}`);
@@ -601,9 +686,12 @@
     }
 
     async function loadData() {
+      updateAuthBadge();
       document.getElementById("modeLabel").textContent = isSupabaseReady()
-        ? "Terhubung ke Supabase Cloud • Rekap, Budget & AI Siap"
-        : "Mode Lokal — Hubungkan Supabase & Gemini API di bawah";
+        ? (sbSession?.access_token
+            ? "Terhubung ke Supabase Cloud (Mode Privat Terkunci)"
+            : "Supabase Terhubung — Silakan Login Akun Anda di Bawah")
+        : "Mode Lokal — Hubungkan Supabase & Login di bawah";
 
       if (!isSupabaseReady()) {
         const local = JSON.parse(safeGetStorage(LOCAL_KEY) || "null");
@@ -655,10 +743,12 @@
         });
 
         await loadBudgetsFromSupabase();
+        document.getElementById("sbStatus").style.color = "var(--accent)";
         document.getElementById("sbStatus").textContent = "Data berhasil dimuat dari Supabase.";
         renderUI();
       } catch (err) {
-        document.getElementById("sbStatus").textContent = "Gagal memuat Supabase: " + err.message;
+        document.getElementById("sbStatus").style.color = "var(--danger)";
+        document.getElementById("sbStatus").textContent = "Akses ditolak / belum login: " + err.message;
       }
     }
 
@@ -1003,32 +1093,90 @@
       }
     });
 
-    function saveCloudConfig() {
+    async function loginAndSaveConfig() {
       const url = document.getElementById("sbUrl").value.trim();
       const key = document.getElementById("sbKey").value.trim();
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
       const gKey = document.getElementById("geminiKey").value.trim();
+      const statusEl = document.getElementById("sbStatus");
+      const btn = document.getElementById("btnLoginSave");
+
       if (gKey) {
         geminiApiKey = gKey;
         safeSetStorage(GEMINI_KEY_STORAGE, geminiApiKey);
       }
+
       if (!url || !key) {
         alert("Isi Supabase URL dan Publishable/Anon Key terlebih dahulu.");
         return;
       }
+
       sbConfig = { url, key };
       safeSetStorage(SB_CFG_KEY, JSON.stringify(sbConfig));
-      loadData();
+
+      if (email && password) {
+        btn.disabled = true;
+        btn.textContent = "Sedang login...";
+        statusEl.style.color = "var(--info)";
+        statusEl.textContent = "Memverifikasi akun ke Supabase Auth...";
+        try {
+          const baseUrl = url.replace(/\/+$/, "");
+          const res = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+            method: "POST",
+            headers: {
+              "apikey": key,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ email, password })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error_description || data.msg || "Login gagal. Cek email/password Anda.");
+          }
+          sbSession = data;
+          safeSetStorage(SB_SESSION_KEY, JSON.stringify(sbSession));
+          document.getElementById("authPassword").value = "";
+        } catch (err) {
+          statusEl.style.color = "var(--danger)";
+          statusEl.textContent = "Gagal login: " + err.message;
+          btn.disabled = false;
+          btn.textContent = "Login & Muat Data Cloud";
+          updateAuthBadge();
+          return;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Login & Muat Data Cloud";
+        }
+      }
+
+      await loadData();
+    }
+
+    function logoutCloud() {
+      sbSession = null;
+      safeRemoveStorage(SB_SESSION_KEY);
+      accounts = structuredClone(defaultAccounts);
+      transactions = [];
+      updateAuthBadge();
+      renderUI();
+      document.getElementById("sbStatus").style.color = "var(--warn)";
+      document.getElementById("sbStatus").textContent = "Anda telah logout. Data cloud dikunci.";
     }
 
     if (sbConfig) {
       document.getElementById("sbUrl").value = sbConfig.url || "https://wwlsfzuiylgorfwnnsnzr.supabase.co";
       document.getElementById("sbKey").value = sbConfig.key || "";
     }
+    if (sbSession?.user?.email) {
+      document.getElementById("authEmail").value = sbSession.user.email;
+    }
     if (geminiApiKey) {
       document.getElementById("geminiKey").value = geminiApiKey;
     }
     document.getElementById("txDate").valueAsDate = new Date();
     document.getElementById("monthFilter").value = getCurrentMonthStr();
+    updateAuthBadge();
     renderUI();
     loadData();
   </script>
