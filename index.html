@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keuangan Keluarga — AI, Rekap, Budget & Kelola Rekening</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-soft: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --danger: #f43f5e;
+      --info: #38bdf8;
+      --purple: #a78bfa;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 12px; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-bottom: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .total-balance { font-size: 1.75rem; font-weight: 700; color: var(--accent); margin: 6px 0 12px; }
+    .accounts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .acc-box {
+      background: var(--card-soft);
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+    }
+    .acc-name { font-size: 0.8rem; color: var(--muted); }
+    .acc-bal { font-size: 1rem; font-weight: 700; margin-top: 4px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 10px;
+    }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-soft);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    textarea { resize: vertical; min-height: 64px; }
+    button.btn-primary {
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    button.btn-ai {
+      background: var(--purple);
+      color: #1e1b4b;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button.btn-secondary {
+      background: var(--card-soft);
+      color: var(--text);
+      font-weight: 600;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .month-picker { width: auto; min-width: 165px; }
+    .budget-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .budget-item:last-child { border-bottom: none; }
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 7px 0 4px;
+      border: 1px solid var(--border);
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+    .progress-fill.warn { background: var(--warn); }
+    .progress-fill.danger { background: var(--danger); }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.16); color: var(--accent); }
+    .badge.warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+    .badge.danger { background: rgba(244, 63, 94, 0.18); color: var(--danger); }
+    .ai-preview {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(167, 139, 250, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      font-size: 0.86rem;
+    }
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-title { font-weight: 600; font-size: 0.92rem; }
+    .tx-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .tx-amount.expense { color: var(--danger); font-weight: 700; }
+    .tx-amount.income { color: var(--accent); font-weight: 700; }
+    .tx-amount.transfer { color: var(--info); font-weight: 700; }
+    .status { font-size: 0.8rem; color: var(--info); margin-top: 8px; word-break: break-word; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Keuangan Keluarga</h1>
+    <div id="modeLabel" class="subtitle">Mode Lokal — Hubungkan Supabase & Gemini API di bawah</div>
+
+    <!-- Total & Saldo Per Rekening -->
+    <div class="card">
+      <div class="acc-name">Total Saldo Seluruh Rekening & Dompet</div>
+      <div id="totalBalance" class="total-balance">Rp 0</div>
+      <div id="accountsGrid" class="accounts-grid"></div>
+
+      <!-- Kelola Saldo Awal & Tambah Rekening -->
+      <details style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px;">
+        <summary style="cursor:pointer; font-size:0.86rem; color:var(--info); font-weight:600;">
+          Atur Saldo Awal / Tambah Rekening Baru
+        </summary>
+        <div style="margin-top: 12px;">
+          <form id="editBalanceForm">
+            <div class="form-grid">
+              <div>
+                <label for="editAccountId">Pilih Rekening / Dompet</label>
+                <select id="editAccountId" onchange="syncEditAccountInput()"></select>
+              </div>
+              <div>
+                <label for="editCurrentBalance">Saldo Saat Ini (Rp)</label>
+                <input type="number" id="editCurrentBalance" min="0" step="1" placeholder="2500000" required />
+              </div>
+            </div>
+            <button type="submit" class="btn-secondary" id="btnUpdateBalance">Simpan Perubahan Saldo Rekening</button>
+          </form>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin: 14px 0;" />
+
+          <form id="addAccountForm">
+            <div class="form-grid">
+              <div>
+                <label for="newAccName">Nama Rekening / Dompet Baru</label>
+                <input type="text" id="newAccName" placeholder="Contoh: SeaBank / Mandiri / OVO" required />
+              </div>
+              <div>
+                <label for="newAccType">Jenis</label>
+                <select id="newAccType">
+                  <option value="bank">Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                  <option value="cash">Tunai</option>
+                </select>
+              </div>
+              <div>
+                <label for="newAccBalance">Saldo Awal (Rp)</label>
+                <input type="number" id="newAccBalance" min="0" step="1" placeholder="0" required />
+              </div>
+            </div>
+            <button type="submit" class="btn-secondary" id="btnAddAccount">+ Tambah Rekening Baru</button>
+          </form>
+          <div id="accManageStatus" class="status"></div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Asisten AI: Scan Foto Struk & Input Cerita -->
+    <div class="card">
+      <div class="row-between" style="margin-bottom:8px;">
+        <h2 style="margin:0;">Asisten AI (Foto Struk / Cerita Singkat)</h2>
+        <span class="badge ok">Gemini 3.5 Flash-Lite</span>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label for="aiPromptInput">Cerita Transaksi (Opsional jika kirim foto)</label>
+          <textarea id="aiPromptInput" placeholder="Contoh: Tadi beli nasi goreng 25 ribu dan es teh 5 ribu pakai tunai"></textarea>
+        </div>
+        <div>
+          <label for="aiReceiptFile">Atau Pilih / Foto Struk Belanja</label>
+          <input type="file" id="aiReceiptFile" accept="image/*" capture="environment" />
+          <div class="tx-meta" style="margin-top:6px;">Hasil pembacaan AI akan otomatis mengisi form di bawah untuk Anda cek sebelum disimpan.</div>
+        </div>
+      </div>
+      <button type="button" class="btn-ai" id="btnRunAi" onclick="analyzeWithGemini()">Baca Struk / Cerita dengan AI</button>
+      <div id="aiPreviewBox" class="ai-preview hidden"></div>
+    </div>
+
+    <!-- Form Catat Transaksi -->
+    <div class="card">
+      <h2>Catat Transaksi</h2>
+      <form id="txForm">
+        <div class="form-grid">
+          <div>
+            <label for="senderRole">Dicatat Oleh</label>
+            <select id="senderRole">
+              <option value="Suami">Suami</option>
+              <option value="Istri">Istri</option>
+            </select>
+          </div>
+          <div>
+            <label for="txType">Jenis Transaksi</label>
+            <select id="txType" onchange="toggleTransferFields()">
+              <option value="expense">Pengeluaran</option>
+              <option value="income">Pemasukan</option>
+              <option value="transfer">Transfer Antar-Akun</option>
+            </select>
+          </div>
+          <div>
+            <label for="txDate">Tanggal</label>
+            <input type="date" id="txDate" required />
+          </div>
+          <div>
+            <label for="amount">Nominal (Rp)</label>
+            <input type="number" id="amount" min="1" step="1" placeholder="25000" required />
+          </div>
+          <div>
+            <label id="fromAccountLabel" for="accountId">Rekening / Dompet</label>
+            <select id="accountId"></select>
+          </div>
+          <div id="toAccountWrapper" class="hidden">
+            <label for="toAccountId">Ke Rekening / Dompet Tujuan</label>
+            <select id="toAccountId"></select>
+          </div>
+          <div id="categoryWrapper">
+            <label for="category">Kategori</label>
+            <select id="category">
+              <option value="makan">makan</option>
+              <option value="belanja">belanja</option>
+              <option value="bensin">bensin</option>
+              <option value="rumah">rumah</option>
+              <option value="kesehatan">kesehatan</option>
+              <option value="gaji">gaji</option>
+              <option value="lainnya">lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label for="note">Keterangan</label>
+            <input type="text" id="note" placeholder="Contoh: nasi goreng siang" />
+          </div>
+        </div>
+        <button type="submit" class="btn-primary" id="btnSaveTx">Simpan Transaksi</button>
+      </form>
+      <div id="txStatus" class="status"></div>
+    </div>
+
+    <!-- Rekap Bulanan & Progress Budget -->
+    <div class="card">
+      <div class="row-between" style="margin-bottom: 12px;">
+        <h2 style="margin:0;">Rekap & Budget Bulanan</h2>
+        <input type="month" id="monthFilter" class="month-picker" onchange="renderMonthlySummary()" />
+      </div>
+
+      <div class="kpi-grid">
+        <div class="acc-box">
+          <div class="acc-name">Pemasukan Bulan Ini</div>
+          <div id="monthIncome" class="acc-bal" style="color:var(--accent);">Rp 0</div>
+        </div>
+        <div class="acc-box">
+          <div class="acc-name">Pengeluaran Bulan Ini</div>
+          <div id="monthExpense" class="acc-bal" style="color:var(--danger);">Rp 0</div>
+        </div>
+        <div class="acc-box">
+          <div class="acc-name">Selisih Arus Kas</div>
+          <div id="monthNet" class="acc-bal" style="color:var(--info);">Rp 0</div>
+        </div>
+        <div class="acc-box">
+          <div class="acc-name">Sisa Total Budget</div>
+          <div id="monthBudgetLeft" class="acc-bal">Rp 0</div>
+        </div>
+      </div>
+
+      <h3 style="font-size:0.92rem; margin: 6px 0 8px; color: var(--muted);">Rincian Pengeluaran & Progress Budget Per Kategori</h3>
+      <div id="budgetList"></div>
+
+      <details style="margin-top: 12px;">
+        <summary style="cursor:pointer; font-size:0.86rem; color:var(--info); font-weight:600;">Atur Target Budget Bulanan</summary>
+        <form id="budgetForm" style="margin-top: 10px;">
+          <div class="form-grid">
+            <div>
+              <label for="budgetCategory">Kategori</label>
+              <select id="budgetCategory">
+                <option value="makan">makan</option>
+                <option value="belanja">belanja</option>
+                <option value="bensin">bensin</option>
+                <option value="rumah">rumah</option>
+                <option value="kesehatan">kesehatan</option>
+                <option value="lainnya">lainnya</option>
+              </select>
+            </div>
+            <div>
+              <label for="budgetLimit">Target Batas Bulanan (Rp)</label>
+              <input type="number" id="budgetLimit" min="0" step="1000" placeholder="1000000" required />
+            </div>
+          </div>
+          <button type="submit" class="btn-secondary">Simpan Target Budget</button>
+        </form>
+      </details>
+    </div>
+
+    <!-- Riwayat Transaksi -->
+    <div class="card">
+      <h2>Riwayat Transaksi (Bulan Terpilih)</h2>
+      <div id="txList"></div>
+    </div>
+
+    <!-- Koneksi Supabase & Gemini API -->
+    <div class="card">
+      <h2 style="font-size:1.0rem;">Pengaturan Koneksi Cloud & AI</h2>
+      <div class="form-grid">
+        <div>
+          <label for="sbUrl">Supabase URL</label>
+          <input type="text" id="sbUrl" value="https://wwlsfzuiylgorfwnnsnzr.supabase.co" placeholder="https://xxxx.supabase.co" />
+        </div>
+        <div>
+          <label for="sbKey">Supabase Publishable / Anon Key</label>
+          <input type="text" id="sbKey" placeholder="sb_publishable_..." />
+        </div>
+        <div>
+          <label for="geminiKey">Gemini API Key (untuk Scan Struk & Cerita AI)</label>
+          <input type="password" id="geminiKey" placeholder="AIzaSy..." />
+        </div>
+      </div>
+      <button type="button" class="btn-secondary" onclick="saveCloudConfig()">Simpan Konfigurasi & Muat Data</button>
+      <div id="sbStatus" class="status"></div>
+    </div>
+  </div>
+
+  <script>
+    const LOCAL_KEY = "keuangan_keluarga_local_v1";
+    const SB_CFG_KEY = "keuangan_keluarga_sb_cfg_v1";
+    const GEMINI_KEY_STORAGE = "keuangan_keluarga_gemini_key_v1";
+    const BUDGET_KEY = "keuangan_keluarga_budgets_v1";
+
+    const defaultAccounts = [
+      { id: "tunai", name: "Tunai Dompet", type: "cash", initialBalance: 150000, balance: 150000 },
+      { id: "bca", name: "BCA", type: "bank", initialBalance: 2500000, balance: 2500000 },
+      { id: "bri", name: "BRI", type: "bank", initialBalance: 1200000, balance: 1200000 },
+      { id: "gopay", name: "GoPay", type: "ewallet", initialBalance: 350000, balance: 350000 },
+      { id: "dana", name: "DANA", type: "ewallet", initialBalance: 200000, balance: 200000 }
+    ];
+
+    const defaultBudgets = {
+      makan: 1500000,
+      belanja: 1200000,
+      bensin: 400000,
+      rumah: 800000,
+      kesehatan: 300000,
+      lainnya: 500000
+    };
+
+    function safeGetStorage(key) {
+      try {
+        return window.localStorage ? window.localStorage.getItem(key) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function safeSetStorage(key, val) {
+      try {
+        if (window.localStorage) window.localStorage.setItem(key, val);
+      } catch (e) {}
+    }
+
+    let sbConfig = JSON.parse(safeGetStorage(SB_CFG_KEY) || "null");
+    let geminiApiKey = safeGetStorage(GEMINI_KEY_STORAGE) || "";
+    let budgets = JSON.parse(safeGetStorage(BUDGET_KEY) || "null") || structuredClone(defaultBudgets);
+    let accounts = structuredClone(defaultAccounts);
+    let transactions = [];
+
+    function isSupabaseReady() {
+      return Boolean(sbConfig && sbConfig.url && sbConfig.key);
+    }
+
+    function formatRp(num) {
+      return "Rp " + Number(num || 0).toLocaleString("id-ID");
+    }
+
+    function getCurrentMonthStr() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function syncEditAccountInput() {
+      const id = document.getElementById("editAccountId").value;
+      const acc = accounts.find(a => a.id === id);
+      if (acc) {
+        document.getElementById("editCurrentBalance").value = Math.max(0, Math.round(acc.balance));
+      }
+    }
+
+    function toggleTransferFields() {
+      const type = document.getElementById("txType").value;
+      const isTransfer = type === "transfer";
+      document.getElementById("toAccountWrapper").classList.toggle("hidden", !isTransfer);
+      document.getElementById("categoryWrapper").classList.toggle("hidden", isTransfer);
+      document.getElementById("fromAccountLabel").textContent = isTransfer
+        ? "Dari Rekening / Dompet"
+        : "Rekening / Dompet";
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.split(",")[1] || "";
+          resolve({ base64, mimeType: file.type || "image/jpeg" });
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function analyzeWithGemini() {
+      const key = (document.getElementById("geminiKey").value || geminiApiKey).trim();
+      if (!key) {
+        alert("Isi dulu Gemini API Key pada bagian Pengaturan Koneksi Cloud & AI di bawah.");
+        return;
+      }
+
+      const textStory = document.getElementById("aiPromptInput").value.trim();
+      const fileInput = document.getElementById("aiReceiptFile");
+      const file = fileInput.files && fileInput.files[0];
+
+      if (!textStory && !file) {
+        alert("Masukkan cerita transaksi atau pilih foto struk terlebih dahulu.");
+        return;
+      }
+
+      const btn = document.getElementById("btnRunAi");
+      const previewBox = document.getElementById("aiPreviewBox");
+      btn.disabled = true;
+      btn.textContent = "Membaca dengan Gemini AI...";
+      previewBox.classList.add("hidden");
+
+      try {
+        const accountNames = accounts.map(a => a.name).join(", ");
+        const promptText = [
+          "Anda adalah asisten pencatat keuangan keluarga.",
+          "Ekstrak informasi transaksi dari teks cerita dan/atau foto struk/nota ini.",
+          "Balas HANYA dengan 1 objek JSON valid tanpa markdown:",
+          '{"type":"expense","category":"makan","amount":25000,"account_hint":"Tunai Dompet","note":"Nasi goreng"}',
+          "Aturan:",
+          "- 'type': 'expense' (pengeluaran), 'income' (pemasukan), atau 'transfer'.",
+          "- 'category': pilih satu dari [makan, belanja, bensin, rumah, kesehatan, gaji, lainnya].",
+          "- 'amount': angka bulat positif dalam Rupiah (jika struk belanja, ambil Grand Total / Total Bayar akhir).",
+          `- 'account_hint': cocokkan jika disebut dengan daftar rekening berikut: [${accountNames}], jika tidak disebut isi 'Tunai Dompet'.`,
+          "- 'note': ringkasan singkat nama toko/keperluan maksimal 6 kata.",
+          textStory ? `Cerita pengguna: ${textStory}` : ""
+        ].filter(Boolean).join("\n");
+
+        const parts = [{ text: promptText }];
+        if (file) {
+          const img = await fileToBase64(file);
+          parts.push({
+            inline_data: {
+              mime_type: img.mimeType,
+              data: img.base64
+            }
+          });
+        }
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts }] })
+        });
+
+        if (res.status === 429) {
+          throw new Error("Kuota harian/menit Gemini API sedang penuh (429). Silakan isi form di bawah secara manual.");
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+        }
+
+        const data = await res.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const match = rawText.match(/\{[\s\S]*\}/);
+        if (!match) {
+          throw new Error("Format balasan AI tidak terbaca. Coba ulangi atau isi form manual.");
+        }
+
+        const parsed = JSON.parse(match[0]);
+        const amount = Number(String(parsed.amount || 0).replace(/[^0-9]/g, ""));
+        if (!amount || amount <= 0) {
+          throw new Error("Nominal tidak terbaca dengan jelas dari struk/cerita.");
+        }
+
+        const validTypes = ["expense", "income", "transfer"];
+        const txType = validTypes.includes(parsed.type) ? parsed.type : "expense";
+        document.getElementById("txType").value = txType;
+        toggleTransferFields();
+
+        const validCats = ["makan", "belanja", "bensin", "rumah", "kesehatan", "gaji", "lainnya"];
+        const cat = String(parsed.category || "belanja").toLowerCase().trim();
+        document.getElementById("category").value = validCats.includes(cat) ? cat : "lainnya";
+
+        document.getElementById("amount").value = amount;
+        document.getElementById("note").value = String(parsed.note || "").trim();
+
+        const hint = String(parsed.account_hint || "").toLowerCase();
+        if (hint) {
+          const foundAcc = accounts.find(a => a.name.toLowerCase().includes(hint) || hint.includes(a.name.toLowerCase()));
+          if (foundAcc) {
+            document.getElementById("accountId").value = foundAcc.id;
+          }
+        }
+
+        previewBox.innerHTML =
+          `<strong>Hasil Pembacaan AI Siap Dicek:</strong><br/>` +
+          `Jenis: <b>${txType}</b> • Kategori: <b>${document.getElementById("category").value}</b> • ` +
+          `Nominal: <b>${formatRp(amount)}</b> • Ket: <b>${document.getElementById("note").value || "-"}</b><br/>` +
+          `<span style="color:var(--muted);">Silakan periksa form Catat Transaksi di bawah lalu tekan <b>Simpan Transaksi</b>.</span>`;
+        previewBox.classList.remove("hidden");
+      } catch (err) {
+        previewBox.innerHTML = `<span style="color:var(--danger);">${err.message}</span>`;
+        previewBox.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Baca Struk / Cerita dengan AI";
+      }
+    }
+
+    async function sbFetch(path, options = {}) {
+      const baseUrl = sbConfig.url.replace(/\/+$/, "");
+      const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+        ...options,
+        headers: {
+          "apikey": sbConfig.key,
+          "Authorization": `Bearer ${sbConfig.key}`,
+          "Content-Type": "application/json",
+          "Prefer": "return=representation",
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
+
+    async function loadBudgetsFromSupabase() {
+      if (!isSupabaseReady()) return;
+      try {
+        const rows = await sbFetch("budgets?select=*");
+        if (rows && rows.length > 0) {
+          const map = {};
+          for (const r of rows) map[r.category] = Number(r.monthly_limit || 0);
+          budgets = { ...budgets, ...map };
+          safeSetStorage(BUDGET_KEY, JSON.stringify(budgets));
+        }
+      } catch (e) {}
+    }
+
+    async function loadData() {
+      document.getElementById("modeLabel").textContent = isSupabaseReady()
+        ? "Terhubung ke Supabase Cloud • Rekap, Budget & AI Siap"
+        : "Mode Lokal — Hubungkan Supabase & Gemini API di bawah";
+
+      if (!isSupabaseReady()) {
+        const local = JSON.parse(safeGetStorage(LOCAL_KEY) || "null");
+        accounts = local?.accounts?.length ? local.accounts : structuredClone(defaultAccounts);
+        transactions = local?.transactions || [];
+        renderUI();
+        return;
+      }
+
+      try {
+        let rows = await sbFetch("accounts?select=*&order=created_at.asc");
+        if (!rows || rows.length === 0) {
+          const seed = defaultAccounts.map(a => ({
+            name: a.name,
+            type: a.type,
+            initial_balance: a.balance
+          }));
+          rows = await sbFetch("accounts", {
+            method: "POST",
+            body: JSON.stringify(seed)
+          });
+        }
+
+        const txRows = await sbFetch("transactions?select=*&order=tx_date.desc,created_at.desc&limit=500");
+        transactions = (txRows || []).map(t => ({
+          id: t.id,
+          txDate: t.tx_date,
+          type: t.type,
+          category: t.category,
+          amount: Number(t.amount),
+          accountId: t.account_id,
+          toAccountId: t.to_account_id,
+          note: t.note || "",
+          senderRole: t.sender_role
+        }));
+
+        accounts = rows.map(a => {
+          const initBal = Number(a.initial_balance || 0);
+          let bal = initBal;
+          for (const t of transactions) {
+            if (t.type === "income" && t.accountId === a.id) bal += t.amount;
+            if (t.type === "expense" && t.accountId === a.id) bal -= t.amount;
+            if (t.type === "transfer") {
+              if (t.accountId === a.id) bal -= t.amount;
+              if (t.toAccountId === a.id) bal += t.amount;
+            }
+          }
+          return { id: a.id, name: a.name, type: a.type, initialBalance: initBal, balance: bal };
+        });
+
+        await loadBudgetsFromSupabase();
+        document.getElementById("sbStatus").textContent = "Data berhasil dimuat dari Supabase.";
+        renderUI();
+      } catch (err) {
+        document.getElementById("sbStatus").textContent = "Gagal memuat Supabase: " + err.message;
+      }
+    }
+
+    function renderMonthlySummary() {
+      const selectedMonth = document.getElementById("monthFilter").value || getCurrentMonthStr();
+      const monthTx = transactions.filter(t => String(t.txDate || "").startsWith(selectedMonth));
+
+      let income = 0;
+      let expense = 0;
+      const spentByCategory = {};
+
+      for (const t of monthTx) {
+        if (t.type === "income") {
+          income += t.amount;
+        } else if (t.type === "expense") {
+          expense += t.amount;
+          const cat = String(t.category || "lainnya").toLowerCase();
+          spentByCategory[cat] = (spentByCategory[cat] || 0) + t.amount;
+        }
+      }
+
+      const net = income - expense;
+      const totalBudget = Object.values(budgets).reduce((s, v) => s + Number(v || 0), 0);
+      const budgetLeft = totalBudget - expense;
+
+      document.getElementById("monthIncome").textContent = formatRp(income);
+      document.getElementById("monthExpense").textContent = formatRp(expense);
+      document.getElementById("monthNet").textContent = (net >= 0 ? "+" : "-") + " " + formatRp(Math.abs(net));
+      document.getElementById("monthNet").style.color = net >= 0 ? "var(--accent)" : "var(--danger)";
+      document.getElementById("monthBudgetLeft").textContent =
+        (budgetLeft >= 0 ? "" : "-") + formatRp(Math.abs(budgetLeft));
+      document.getElementById("monthBudgetLeft").style.color =
+        budgetLeft >= 0 ? "var(--accent)" : "var(--danger)";
+
+      const allCategories = Array.from(new Set([...Object.keys(budgets), ...Object.keys(spentByCategory)]));
+      const budgetListEl = document.getElementById("budgetList");
+
+      budgetListEl.innerHTML = allCategories.map(cat => {
+        const spent = spentByCategory[cat] || 0;
+        const limit = Number(budgets[cat] || 0);
+        const pct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 100)) : (spent > 0 ? 100 : 0);
+        const rawPct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+
+        let level = "ok";
+        let statusText = limit > 0 ? `${rawPct}% terpakai` : "Tanpa batas";
+        if (limit > 0 && spent > limit) {
+          level = "danger";
+          statusText = `Melebihi budget (${rawPct}%)`;
+        } else if (limit > 0 && rawPct >= 80) {
+          level = "warn";
+          statusText = `Hampir penuh (${rawPct}%)`;
+        }
+
+        return `
+          <div class="budget-item">
+            <div class="row-between">
+              <strong style="text-transform:capitalize; font-size:0.9rem;">${cat}</strong>
+              <span class="badge ${level}">${statusText}</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill ${level}" style="width:${pct}%;"></div>
+            </div>
+            <div class="row-between tx-meta">
+              <span>Terpakai: ${formatRp(spent)}</span>
+              <span>Target: ${limit > 0 ? formatRp(limit) : "Belum diatur"}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const txList = document.getElementById("txList");
+      if (!monthTx.length) {
+        txList.innerHTML = `<div class="tx-meta">Belum ada transaksi pada bulan ${selectedMonth}.</div>`;
+        return;
+      }
+
+      txList.innerHTML = monthTx.map(tx => {
+        const fromAcc = accounts.find(a => a.id === tx.accountId)?.name || "Akun";
+        const toAcc = accounts.find(a => a.id === tx.toAccountId)?.name || "Akun";
+        const sign = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "⇄";
+        const title = tx.type === "transfer"
+          ? `Transfer: ${fromAcc} → ${toAcc}`
+          : `[${tx.category}] ${tx.note || "Tanpa keterangan"}`;
+        const meta = `${tx.txDate} • Oleh: ${tx.senderRole} • ${tx.type === "transfer" ? "Transfer" : fromAcc}`;
+        return `
+          <div class="tx-item">
+            <div>
+              <div class="tx-title">${title}</div>
+              <div class="tx-meta">${meta}</div>
+            </div>
+            <div class="tx-amount ${tx.type}">${sign} ${formatRp(tx.amount)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderUI() {
+      const total = accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0);
+      document.getElementById("totalBalance").textContent = formatRp(total);
+
+      document.getElementById("accountsGrid").innerHTML = accounts
+        .map(a => `
+          <div class="acc-box">
+            <div class="acc-name">${a.name}</div>
+            <div class="acc-bal">${formatRp(a.balance)}</div>
+          </div>
+        `).join("");
+
+      const optionsHtml = accounts
+        .map(a => `<option value="${a.id}">${a.name} (${formatRp(a.balance)})</option>`)
+        .join("");
+
+      const accSelect = document.getElementById("accountId");
+      const toSelect = document.getElementById("toAccountId");
+      const editSelect = document.getElementById("editAccountId");
+
+      const prevAcc = accSelect.value;
+      const prevToAcc = toSelect.value;
+      const prevEditAcc = editSelect.value;
+
+      accSelect.innerHTML = optionsHtml;
+      toSelect.innerHTML = optionsHtml;
+      editSelect.innerHTML = optionsHtml;
+
+      if (prevAcc && accounts.some(a => a.id === prevAcc)) accSelect.value = prevAcc;
+      if (prevToAcc && accounts.some(a => a.id === prevToAcc)) {
+        toSelect.value = prevToAcc;
+      } else if (accounts.length > 1) {
+        toSelect.selectedIndex = 1;
+      }
+      if (prevEditAcc && accounts.some(a => a.id === prevEditAcc)) editSelect.value = prevEditAcc;
+      syncEditAccountInput();
+
+      renderMonthlySummary();
+    }
+
+    document.getElementById("editBalanceForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const statusEl = document.getElementById("accManageStatus");
+      const btn = document.getElementById("btnUpdateBalance");
+      const accId = document.getElementById("editAccountId").value;
+      const desiredBalance = Number(document.getElementById("editCurrentBalance").value || 0);
+      const acc = accounts.find(a => a.id === accId);
+      if (!acc) return;
+
+      const netTxDelta = Number(acc.balance) - Number(acc.initialBalance ?? acc.balance);
+      const newInitialBalance = desiredBalance - netTxDelta;
+
+      btn.disabled = true;
+      btn.textContent = "Menyimpan saldo...";
+      statusEl.style.color = "var(--info)";
+      statusEl.textContent = "";
+
+      try {
+        if (!isSupabaseReady()) {
+          acc.initialBalance = newInitialBalance;
+          acc.balance = desiredBalance;
+          safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
+          renderUI();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Saldo ${acc.name} berhasil diubah menjadi ${formatRp(desiredBalance)} (lokal).`;
+        } else {
+          await sbFetch(`accounts?id=eq.${encodeURIComponent(accId)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ initial_balance: newInitialBalance })
+          });
+          await loadData();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Saldo ${acc.name} berhasil diperbarui menjadi ${formatRp(desiredBalance)} di Supabase.`;
+        }
+      } catch (err) {
+        statusEl.style.color = "var(--danger)";
+        statusEl.textContent = "Gagal mengubah saldo: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Simpan Perubahan Saldo Rekening";
+      }
+    });
+
+    document.getElementById("addAccountForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const statusEl = document.getElementById("accManageStatus");
+      const btn = document.getElementById("btnAddAccount");
+      const name = document.getElementById("newAccName").value.trim();
+      const type = document.getElementById("newAccType").value;
+      const initBal = Number(document.getElementById("newAccBalance").value || 0);
+      if (!name) return;
+
+      btn.disabled = true;
+      btn.textContent = "Menambahkan...";
+      statusEl.style.color = "var(--info)";
+      statusEl.textContent = "";
+
+      try {
+        if (!isSupabaseReady()) {
+          accounts.push({
+            id: "acc_" + Date.now(),
+            name,
+            type,
+            initialBalance: initBal,
+            balance: initBal
+          });
+          safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
+          renderUI();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Rekening ${name} berhasil ditambahkan (lokal).`;
+        } else {
+          await sbFetch("accounts", {
+            method: "POST",
+            body: JSON.stringify({
+              name,
+              type,
+              initial_balance: initBal
+            })
+          });
+          await loadData();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Rekening ${name} berhasil ditambahkan ke Supabase.`;
+        }
+        document.getElementById("newAccName").value = "";
+        document.getElementById("newAccBalance").value = "";
+      } catch (err) {
+        statusEl.style.color = "var(--danger)";
+        statusEl.textContent = "Gagal menambah rekening: " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "+ Tambah Rekening Baru";
+      }
+    });
+
+    document.getElementById("budgetForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const cat = document.getElementById("budgetCategory").value;
+      const limit = Number(document.getElementById("budgetLimit").value);
+      if (limit < 0) return;
+
+      budgets[cat] = limit;
+      safeSetStorage(BUDGET_KEY, JSON.stringify(budgets));
+
+      if (isSupabaseReady()) {
+        try {
+          await sbFetch("budgets?on_conflict=category", {
+            method: "POST",
+            headers: { "Prefer": "resolution=merge-duplicates,return=representation" },
+            body: JSON.stringify({ category: cat, monthly_limit: limit })
+          });
+        } catch (err) {}
+      }
+
+      document.getElementById("budgetLimit").value = "";
+      renderMonthlySummary();
+    });
+
+    document.getElementById("txForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      const txStatus = document.getElementById("txStatus");
+      const btnSave = document.getElementById("btnSaveTx");
+
+      const senderRole = document.getElementById("senderRole").value;
+      const type = document.getElementById("txType").value;
+      const txDate = document.getElementById("txDate").value;
+      const amount = Number(String(document.getElementById("amount").value || "").replace(/[^0-9]/g, ""));
+      const accountId = document.getElementById("accountId").value;
+      const toAccountId = type === "transfer" ? document.getElementById("toAccountId").value : null;
+      const category = type === "transfer" ? "transfer" : document.getElementById("category").value;
+      const note = document.getElementById("note").value.trim();
+
+      txStatus.style.color = "var(--info)";
+      txStatus.textContent = "";
+
+      if (!amount || amount <= 0) {
+        txStatus.style.color = "var(--danger)";
+        txStatus.textContent = "Nominal harus lebih besar dari 0.";
+        return;
+      }
+      if (!accountId) {
+        txStatus.style.color = "var(--danger)";
+        txStatus.textContent = "Rekening / Dompet belum dipilih.";
+        return;
+      }
+      if (type === "transfer" && accountId === toAccountId) {
+        txStatus.style.color = "var(--danger)";
+        txStatus.textContent = "Rekening asal dan tujuan transfer tidak boleh sama.";
+        return;
+      }
+
+      btnSave.disabled = true;
+      btnSave.textContent = "Menyimpan...";
+
+      try {
+        if (!isSupabaseReady()) {
+          const fromAcc = accounts.find(a => a.id === accountId);
+          if (!fromAcc) throw new Error("Rekening asal tidak ditemukan.");
+          if (type === "transfer") {
+            const toAcc = accounts.find(a => a.id === toAccountId);
+            if (!toAcc) throw new Error("Rekening tujuan tidak ditemukan.");
+            fromAcc.balance -= amount;
+            toAcc.balance += amount;
+          } else if (type === "expense") {
+            fromAcc.balance -= amount;
+          } else if (type === "income") {
+            fromAcc.balance += amount;
+          }
+          transactions.unshift({
+            id: Date.now(),
+            txDate, type, category, amount, accountId, toAccountId, note, senderRole
+          });
+          safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
+          renderUI();
+          txStatus.style.color = "var(--accent)";
+          txStatus.textContent = "Transaksi tersimpan di mode lokal.";
+        } else {
+          await sbFetch("transactions", {
+            method: "POST",
+            body: JSON.stringify({
+              tx_date: txDate,
+              type,
+              category,
+              amount,
+              account_id: accountId,
+              to_account_id: toAccountId,
+              note,
+              sender_role: senderRole
+            })
+          });
+          await loadData();
+          txStatus.style.color = "var(--accent)";
+          txStatus.textContent = "Transaksi berhasil disimpan ke Supabase.";
+        }
+
+        document.getElementById("amount").value = "";
+        document.getElementById("note").value = "";
+        document.getElementById("aiPromptInput").value = "";
+        document.getElementById("aiReceiptFile").value = "";
+        document.getElementById("aiPreviewBox").classList.add("hidden");
+      } catch (err) {
+        txStatus.style.color = "var(--danger)";
+        txStatus.textContent = "Gagal menyimpan: " + err.message;
+      } finally {
+        btnSave.disabled = false;
+        btnSave.textContent = "Simpan Transaksi";
+      }
+    });
+
+    function saveCloudConfig() {
+      const url = document.getElementById("sbUrl").value.trim();
+      const key = document.getElementById("sbKey").value.trim();
+      const gKey = document.getElementById("geminiKey").value.trim();
+      if (gKey) {
+        geminiApiKey = gKey;
+        safeSetStorage(GEMINI_KEY_STORAGE, geminiApiKey);
+      }
+      if (!url || !key) {
+        alert("Isi Supabase URL dan Publishable/Anon Key terlebih dahulu.");
+        return;
+      }
+      sbConfig = { url, key };
+      safeSetStorage(SB_CFG_KEY, JSON.stringify(sbConfig));
+      loadData();
+    }
+
+    if (sbConfig) {
+      document.getElementById("sbUrl").value = sbConfig.url || "https://wwlsfzuiylgorfwnnsnzr.supabase.co";
+      document.getElementById("sbKey").value = sbConfig.key || "";
+    }
+    if (geminiApiKey) {
+      document.getElementById("geminiKey").value = geminiApiKey;
+    }
+    document.getElementById("txDate").valueAsDate = new Date();
+    document.getElementById("monthFilter").value = getCurrentMonthStr();
+    renderUI();
+    loadData();
+  </script>
+</body>
+</html>
