@@ -626,8 +626,6 @@
       }
 
       pendingDeleteTxId = null;
-
-      const txStatus = document.getElementById("txStatus");
       try {
         if (String(document.getElementById("editingTxId").value) === String(txId)) {
           cancelEditTx();
