@@ -489,8 +489,15 @@
     let sbConfig = JSON.parse(safeGetStorage(SB_CFG_KEY) || "null");
     let sbSession = JSON.parse(safeGetStorage(SB_SESSION_KEY) || "null");
     let geminiApiKey = safeGetStorage(GEMINI_KEY_STORAGE) || "";
-    let budgets = JSON.parse(safeGetStorage(BUDGET_KEY) || "null") || structuredClone(defaultBudgets);
-    let accounts = structuredClone(defaultAccounts);
+    function cloneData(obj) {
+      if (typeof structuredClone === "function") {
+        try { return structuredClone(obj); } catch (e) {}
+      }
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    let budgets = JSON.parse(safeGetStorage(BUDGET_KEY) || "null") || cloneData(defaultBudgets);
+    let accounts = cloneData(defaultAccounts);
     let transactions = [];
 
     function isSupabaseReady() {
@@ -895,7 +902,7 @@
 
       if (!isSupabaseReady()) {
         const local = JSON.parse(safeGetStorage(LOCAL_KEY) || "null");
-        accounts = local?.accounts?.length ? local.accounts : structuredClone(defaultAccounts);
+        accounts = local?.accounts?.length ? local.accounts : cloneData(defaultAccounts);
         transactions = local?.transactions || [];
         recalcLocalBalances();
         renderUI();
@@ -1374,7 +1381,7 @@
     function logoutCloud() {
       sbSession = null;
       safeRemoveStorage(SB_SESSION_KEY);
-      accounts = structuredClone(defaultAccounts);
+      accounts = cloneData(defaultAccounts);
       transactions = [];
       updateAuthBadge();
       renderUI();
@@ -1394,6 +1401,15 @@
     }
     document.getElementById("txDate").valueAsDate = new Date();
     document.getElementById("monthFilter").value = getCurrentMonthStr();
+
+    const loginBtnEl = document.getElementById("btnLoginSave");
+    if (loginBtnEl) {
+      loginBtnEl.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        loginAndSaveConfig();
+      });
+    }
+
     updateAuthBadge();
     renderUI();
     loadData();
