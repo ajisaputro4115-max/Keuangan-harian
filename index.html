@@ -99,6 +99,43 @@
       cursor: pointer;
       margin-top: 10px;
     }
+    .btn-mini {
+      width: auto;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-mini.edit {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--info);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .btn-mini.del {
+      background: rgba(244, 63, 94, 0.15);
+      color: var(--danger);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+    }
+    .tx-actions {
+      display: flex;
+      gap: 6px;
+      justify-content: flex-end;
+      margin-top: 6px;
+    }
+    .edit-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--warn);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
     .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .month-picker { width: auto; min-width: 165px; }
     .budget-item {
@@ -142,7 +179,7 @@
     .tx-item {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
       padding: 10px 0;
       border-bottom: 1px solid var(--border);
       gap: 10px;
@@ -150,11 +187,12 @@
     .tx-item:last-child { border-bottom: none; }
     .tx-title { font-weight: 600; font-size: 0.92rem; }
     .tx-meta { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .tx-right { text-align: right; flex-shrink: 0; }
     .tx-amount.expense { color: var(--danger); font-weight: 700; }
     .tx-amount.income { color: var(--accent); font-weight: 700; }
     .tx-amount.transfer { color: var(--info); font-weight: 700; }
     .status { font-size: 0.8rem; color: var(--info); margin-top: 8px; word-break: break-word; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -176,7 +214,7 @@
       <!-- Kelola Saldo Awal & Tambah Rekening -->
       <details style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px;">
         <summary style="cursor:pointer; font-size:0.86rem; color:var(--info); font-weight:600;">
-          Atur Saldo Awal / Tambah Rekening Baru
+          Atur Saldo Awal / Tambah / Hapus Rekening
         </summary>
         <div style="margin-top: 12px;">
           <form id="editBalanceForm">
@@ -190,7 +228,10 @@
                 <input type="number" id="editCurrentBalance" min="0" step="1" placeholder="2500000" required />
               </div>
             </div>
-            <button type="submit" class="btn-secondary" id="btnUpdateBalance">Simpan Perubahan Saldo Rekening</button>
+            <div class="form-grid">
+              <button type="submit" class="btn-secondary" id="btnUpdateBalance">Simpan Perubahan Saldo</button>
+              <button type="button" class="btn-danger" id="btnDeleteAccount" onclick="deleteSelectedAccount()">Hapus Rekening Ini</button>
+            </div>
           </form>
 
           <hr style="border:none; border-top:1px solid var(--border); margin: 14px 0;" />
@@ -242,10 +283,15 @@
       <div id="aiPreviewBox" class="ai-preview hidden"></div>
     </div>
 
-    <!-- Form Catat Transaksi -->
-    <div class="card">
-      <h2>Catat Transaksi</h2>
+    <!-- Form Catat / Edit Transaksi -->
+    <div class="card" id="txFormCard">
+      <h2 id="txFormHeading">Catat Transaksi</h2>
+      <div id="editModeBanner" class="edit-banner hidden">
+        <span>Sedang mengedit transaksi lama. Ubah data lalu simpan.</span>
+        <button type="button" class="btn-mini del" onclick="cancelEditTx()">Batal Edit</button>
+      </div>
       <form id="txForm">
+        <input type="hidden" id="editingTxId" value="" />
         <div class="form-grid">
           <div>
             <label for="senderRole">Dicatat Oleh</label>
@@ -369,7 +415,7 @@
       <div class="form-grid">
         <div>
           <label for="sbUrl">Supabase URL</label>
-          <input type="text" id="sbUrl" value="https://wwlsfzuiylgorfwnnsnzr.supabase.co" placeholder="https://xxxx.supabase.co" />
+          <input type="text" id="sbUrl" value="https://yduqqlmqmefzheopgnxq.supabase.co" placeholder="https://xxxx.supabase.co" />
         </div>
         <div>
           <label for="sbKey">Supabase Publishable / Anon Key</label>
@@ -451,6 +497,14 @@
       return Boolean(sbConfig && sbConfig.url && sbConfig.key);
     }
 
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function updateAuthBadge() {
       const badge = document.getElementById("authBadge");
       const emailLbl = document.getElementById("userEmailLabel");
@@ -477,6 +531,21 @@
       return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     }
 
+    function recalcLocalBalances() {
+      for (const a of accounts) {
+        let bal = Number(a.initialBalance || 0);
+        for (const t of transactions) {
+          if (t.type === "income" && t.accountId === a.id) bal += Number(t.amount);
+          if (t.type === "expense" && t.accountId === a.id) bal -= Number(t.amount);
+          if (t.type === "transfer") {
+            if (t.accountId === a.id) bal -= Number(t.amount);
+            if (t.toAccountId === a.id) bal += Number(t.amount);
+          }
+        }
+        a.balance = bal;
+      }
+    }
+
     function syncEditAccountInput() {
       const id = document.getElementById("editAccountId").value;
       const acc = accounts.find(a => a.id === id);
@@ -493,6 +562,137 @@
       document.getElementById("fromAccountLabel").textContent = isTransfer
         ? "Dari Rekening / Dompet"
         : "Rekening / Dompet";
+    }
+
+    function startEditTx(txId) {
+      const tx = transactions.find(t => String(t.id) === String(txId));
+      if (!tx) return;
+
+      document.getElementById("editingTxId").value = String(tx.id);
+      document.getElementById("senderRole").value = tx.senderRole || "Suami";
+      document.getElementById("txType").value = tx.type || "expense";
+      toggleTransferFields();
+      document.getElementById("txDate").value = tx.txDate || "";
+      document.getElementById("amount").value = Number(tx.amount || 0);
+      document.getElementById("accountId").value = tx.accountId || "";
+      if (tx.type === "transfer" && tx.toAccountId) {
+        document.getElementById("toAccountId").value = tx.toAccountId;
+      }
+      if (tx.category && tx.type !== "transfer") {
+        document.getElementById("category").value = tx.category;
+      }
+      document.getElementById("note").value = tx.note || "";
+
+      document.getElementById("txFormHeading").textContent = "Edit Transaksi";
+      document.getElementById("editModeBanner").classList.remove("hidden");
+      document.getElementById("btnSaveTx").textContent = "Simpan Perubahan Transaksi";
+      document.getElementById("txStatus").textContent = "";
+
+      document.getElementById("txFormCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function cancelEditTx() {
+      document.getElementById("editingTxId").value = "";
+      document.getElementById("txFormHeading").textContent = "Catat Transaksi";
+      document.getElementById("editModeBanner").classList.add("hidden");
+      document.getElementById("btnSaveTx").textContent = "Simpan Transaksi";
+      document.getElementById("amount").value = "";
+      document.getElementById("note").value = "";
+      document.getElementById("txType").value = "expense";
+      toggleTransferFields();
+      document.getElementById("txDate").valueAsDate = new Date();
+    }
+
+    let pendingDeleteTxId = null;
+
+    async function deleteTx(txId) {
+      const tx = transactions.find(t => String(t.id) === String(txId));
+      if (!tx) return;
+      const txStatus = document.getElementById("txStatus");
+
+      if (String(pendingDeleteTxId) !== String(txId)) {
+        pendingDeleteTxId = String(txId);
+        renderMonthlySummary();
+        txStatus.style.color = "var(--warn)";
+        txStatus.textContent = `Klik "Yakin Hapus" sekali lagi untuk menghapus transaksi ${formatRp(tx.amount)}.`;
+        return;
+      }
+
+      pendingDeleteTxId = null;
+
+      const txStatus = document.getElementById("txStatus");
+      try {
+        if (String(document.getElementById("editingTxId").value) === String(txId)) {
+          cancelEditTx();
+        }
+
+        if (!isSupabaseReady()) {
+          transactions = transactions.filter(t => String(t.id) !== String(txId));
+          recalcLocalBalances();
+          safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
+          renderUI();
+          txStatus.style.color = "var(--accent)";
+          txStatus.textContent = "Transaksi berhasil dihapus (lokal).";
+        } else {
+          await sbFetch(`transactions?id=eq.${encodeURIComponent(txId)}`, {
+            method: "DELETE"
+          });
+          await loadData();
+          txStatus.style.color = "var(--accent)";
+          txStatus.textContent = "Transaksi berhasil dihapus dan saldo diperbarui.";
+        }
+      } catch (err) {
+        txStatus.style.color = "var(--danger)";
+        txStatus.textContent = "Gagal menghapus transaksi: " + err.message;
+      }
+    }
+
+    async function deleteSelectedAccount() {
+      const accId = document.getElementById("editAccountId").value;
+      const acc = accounts.find(a => String(a.id) === String(accId));
+      if (!acc) return;
+
+      if (accounts.length <= 1) {
+        alert("Minimal harus tersisa 1 rekening / dompet.");
+        return;
+      }
+
+      const statusEl = document.getElementById("accManageStatus");
+      const btn = document.getElementById("btnDeleteAccount");
+      if (btn.dataset.confirmId !== String(accId)) {
+        btn.dataset.confirmId = String(accId);
+        btn.textContent = `Klik Lagi Hapus ${acc.name}`;
+        statusEl.style.color = "var(--warn)";
+        statusEl.textContent = `Tekan tombol "Klik Lagi Hapus ${acc.name}" sekali lagi untuk mengonfirmasi penghapusan.`;
+        return;
+      }
+      delete btn.dataset.confirmId;
+      btn.textContent = "Hapus Rekening Ini";
+
+      btn.disabled = true;
+      try {
+        if (!isSupabaseReady()) {
+          accounts = accounts.filter(a => String(a.id) !== String(accId));
+          transactions = transactions.filter(t => String(t.accountId) !== String(accId) && String(t.toAccountId) !== String(accId));
+          recalcLocalBalances();
+          safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
+          renderUI();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Rekening ${acc.name} berhasil dihapus (lokal).`;
+        } else {
+          await sbFetch(`accounts?id=eq.${encodeURIComponent(accId)}`, {
+            method: "DELETE"
+          });
+          await loadData();
+          statusEl.style.color = "var(--accent)";
+          statusEl.textContent = `Rekening ${acc.name} berhasil dihapus dari Supabase.`;
+        }
+      } catch (err) {
+        statusEl.style.color = "var(--danger)";
+        statusEl.textContent = "Gagal menghapus rekening: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function fileToBase64(file) {
@@ -606,12 +806,12 @@
 
         previewBox.innerHTML =
           `<strong>Hasil Pembacaan AI Siap Dicek:</strong><br/>` +
-          `Jenis: <b>${txType}</b> • Kategori: <b>${document.getElementById("category").value}</b> • ` +
-          `Nominal: <b>${formatRp(amount)}</b> • Ket: <b>${document.getElementById("note").value || "-"}</b><br/>` +
+          `Jenis: <b>${escapeHtml(txType)}</b> • Kategori: <b>${escapeHtml(document.getElementById("category").value)}</b> • ` +
+          `Nominal: <b>${formatRp(amount)}</b> • Ket: <b>${escapeHtml(document.getElementById("note").value || "-")}</b><br/>` +
           `<span style="color:var(--muted);">Silakan periksa form Catat Transaksi di bawah lalu tekan <b>Simpan Transaksi</b>.</span>`;
         previewBox.classList.remove("hidden");
       } catch (err) {
-        previewBox.innerHTML = `<span style="color:var(--danger);">${err.message}</span>`;
+        previewBox.innerHTML = `<span style="color:var(--danger);">${escapeHtml(err.message)}</span>`;
         previewBox.classList.remove("hidden");
       } finally {
         btn.disabled = false;
@@ -697,6 +897,7 @@
         const local = JSON.parse(safeGetStorage(LOCAL_KEY) || "null");
         accounts = local?.accounts?.length ? local.accounts : structuredClone(defaultAccounts);
         transactions = local?.transactions || [];
+        recalcLocalBalances();
         renderUI();
         return;
       }
@@ -805,7 +1006,7 @@
         return `
           <div class="budget-item">
             <div class="row-between">
-              <strong style="text-transform:capitalize; font-size:0.9rem;">${cat}</strong>
+              <strong style="text-transform:capitalize; font-size:0.9rem;">${escapeHtml(cat)}</strong>
               <span class="badge ${level}">${statusText}</span>
             </div>
             <div class="progress-track">
@@ -821,7 +1022,7 @@
 
       const txList = document.getElementById("txList");
       if (!monthTx.length) {
-        txList.innerHTML = `<div class="tx-meta">Belum ada transaksi pada bulan ${selectedMonth}.</div>`;
+        txList.innerHTML = `<div class="tx-meta">Belum ada transaksi pada bulan ${escapeHtml(selectedMonth)}.</div>`;
         return;
       }
 
@@ -830,16 +1031,23 @@
         const toAcc = accounts.find(a => a.id === tx.toAccountId)?.name || "Akun";
         const sign = tx.type === "income" ? "+" : tx.type === "expense" ? "-" : "⇄";
         const title = tx.type === "transfer"
-          ? `Transfer: ${fromAcc} → ${toAcc}`
-          : `[${tx.category}] ${tx.note || "Tanpa keterangan"}`;
-        const meta = `${tx.txDate} • Oleh: ${tx.senderRole} • ${tx.type === "transfer" ? "Transfer" : fromAcc}`;
+          ? `Transfer: ${escapeHtml(fromAcc)} → ${escapeHtml(toAcc)}`
+          : `[${escapeHtml(tx.category)}] ${escapeHtml(tx.note || "Tanpa keterangan")}`;
+        const meta = `${escapeHtml(tx.txDate)} • Oleh: ${escapeHtml(tx.senderRole)} • ${tx.type === "transfer" ? "Transfer" : escapeHtml(fromAcc)}`;
+        const safeId = escapeHtml(String(tx.id));
         return `
           <div class="tx-item">
             <div>
               <div class="tx-title">${title}</div>
               <div class="tx-meta">${meta}</div>
             </div>
-            <div class="tx-amount ${tx.type}">${sign} ${formatRp(tx.amount)}</div>
+            <div class="tx-right">
+              <div class="tx-amount ${tx.type}">${sign} ${formatRp(tx.amount)}</div>
+              <div class="tx-actions">
+                <button type="button" class="btn-mini edit" onclick="startEditTx('${safeId}')">Edit</button>
+                <button type="button" class="btn-mini del" onclick="deleteTx('${safeId}')">${String(pendingDeleteTxId) === String(tx.id) ? "Yakin Hapus" : "Hapus"}</button>
+              </div>
+            </div>
           </div>
         `;
       }).join("");
@@ -852,13 +1060,13 @@
       document.getElementById("accountsGrid").innerHTML = accounts
         .map(a => `
           <div class="acc-box">
-            <div class="acc-name">${a.name}</div>
+            <div class="acc-name">${escapeHtml(a.name)}</div>
             <div class="acc-bal">${formatRp(a.balance)}</div>
           </div>
         `).join("");
 
       const optionsHtml = accounts
-        .map(a => `<option value="${a.id}">${a.name} (${formatRp(a.balance)})</option>`)
+        .map(a => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${formatRp(a.balance)})</option>`)
         .join("");
 
       const accSelect = document.getElementById("accountId");
@@ -924,7 +1132,7 @@
         statusEl.textContent = "Gagal mengubah saldo: " + err.message;
       } finally {
         btn.disabled = false;
-        btn.textContent = "Simpan Perubahan Saldo Rekening";
+        btn.textContent = "Simpan Perubahan Saldo";
       }
     });
 
@@ -1006,6 +1214,7 @@
       e.preventDefault();
       const txStatus = document.getElementById("txStatus");
       const btnSave = document.getElementById("btnSaveTx");
+      const editingId = document.getElementById("editingTxId").value.trim();
 
       const senderRole = document.getElementById("senderRole").value;
       const type = document.getElementById("txType").value;
@@ -1036,51 +1245,60 @@
       }
 
       btnSave.disabled = true;
-      btnSave.textContent = "Menyimpan...";
+      btnSave.textContent = editingId ? "Memperbarui..." : "Menyimpan...";
 
       try {
         if (!isSupabaseReady()) {
-          const fromAcc = accounts.find(a => a.id === accountId);
-          if (!fromAcc) throw new Error("Rekening asal tidak ditemukan.");
-          if (type === "transfer") {
-            const toAcc = accounts.find(a => a.id === toAccountId);
-            if (!toAcc) throw new Error("Rekening tujuan tidak ditemukan.");
-            fromAcc.balance -= amount;
-            toAcc.balance += amount;
-          } else if (type === "expense") {
-            fromAcc.balance -= amount;
-          } else if (type === "income") {
-            fromAcc.balance += amount;
+          if (editingId) {
+            const idx = transactions.findIndex(t => String(t.id) === String(editingId));
+            if (idx !== -1) {
+              transactions[idx] = {
+                ...transactions[idx],
+                txDate, type, category, amount, accountId, toAccountId, note, senderRole
+              };
+            }
+          } else {
+            transactions.unshift({
+              id: String(Date.now()),
+              txDate, type, category, amount, accountId, toAccountId, note, senderRole
+            });
           }
-          transactions.unshift({
-            id: Date.now(),
-            txDate, type, category, amount, accountId, toAccountId, note, senderRole
-          });
+          recalcLocalBalances();
           safeSetStorage(LOCAL_KEY, JSON.stringify({ accounts, transactions }));
           renderUI();
           txStatus.style.color = "var(--accent)";
-          txStatus.textContent = "Transaksi tersimpan di mode lokal.";
+          txStatus.textContent = editingId ? "Perubahan transaksi tersimpan (lokal)." : "Transaksi tersimpan di mode lokal.";
         } else {
-          await sbFetch("transactions", {
-            method: "POST",
-            body: JSON.stringify({
-              tx_date: txDate,
-              type,
-              category,
-              amount,
-              account_id: accountId,
-              to_account_id: toAccountId,
-              note,
-              sender_role: senderRole
-            })
-          });
+          const payload = {
+            tx_date: txDate,
+            type,
+            category,
+            amount,
+            account_id: accountId,
+            to_account_id: toAccountId,
+            note,
+            sender_role: senderRole
+          };
+
+          if (editingId) {
+            await sbFetch(`transactions?id=eq.${encodeURIComponent(editingId)}`, {
+              method: "PATCH",
+              body: JSON.stringify(payload)
+            });
+          } else {
+            await sbFetch("transactions", {
+              method: "POST",
+              body: JSON.stringify(payload)
+            });
+          }
           await loadData();
           txStatus.style.color = "var(--accent)";
-          txStatus.textContent = "Transaksi berhasil disimpan ke Supabase.";
+          txStatus.textContent = editingId
+            ? "Perubahan transaksi berhasil diperbarui di Supabase."
+            : "Transaksi berhasil disimpan ke Supabase.";
         }
 
-        document.getElementById("amount").value = "";
-        document.getElementById("note").value = "";
+        cancelEditTx();
         document.getElementById("aiPromptInput").value = "";
         document.getElementById("aiReceiptFile").value = "";
         document.getElementById("aiPreviewBox").classList.add("hidden");
@@ -1089,7 +1307,7 @@
         txStatus.textContent = "Gagal menyimpan: " + err.message;
       } finally {
         btnSave.disabled = false;
-        btnSave.textContent = "Simpan Transaksi";
+        btnSave.textContent = document.getElementById("editingTxId").value ? "Simpan Perubahan Transaksi" : "Simpan Transaksi";
       }
     });
 
@@ -1165,7 +1383,7 @@
     }
 
     if (sbConfig) {
-      document.getElementById("sbUrl").value = sbConfig.url || "https://wwlsfzuiylgorfwnnsnzr.supabase.co";
+      document.getElementById("sbUrl").value = sbConfig.url || "https://yduqqlmqmefzheopgnxq.supabase.co";
       document.getElementById("sbKey").value = sbConfig.key || "";
     }
     if (sbSession?.user?.email) {
