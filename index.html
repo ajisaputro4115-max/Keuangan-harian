@@ -192,17 +192,60 @@
     .tx-amount.income { color: var(--accent); font-weight: 700; }
     .tx-amount.transfer { color: var(--info); font-weight: 700; }
     .status { font-size: 0.8rem; color: var(--info); margin-top: 8px; word-break: break-word; }
+
+    .menu-btn {
+      width: auto;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--card-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 1.1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.68);
+      z-index: 40;
+    }
+    .drawer-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(420px, 94vw);
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      padding: 18px;
+      z-index: 50;
+      box-shadow: -10px 0 30px rgba(0, 0, 0, 0.45);
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="container">
-    <div class="row-between">
+    <div class="row-between" style="margin-bottom: 10px;">
       <div>
         <h1>Keuangan Keluarga</h1>
-        <div id="modeLabel" class="subtitle">Mode Lokal — Hubungkan Supabase & Login di bawah</div>
+        <div id="modeLabel" class="subtitle" style="margin-bottom:0;">Mode Lokal — Hubungkan Supabase & Login lewat menu ☰</div>
       </div>
-      <span id="authBadge" class="badge warn">Belum Login</span>
+      <div class="header-actions">
+        <span id="authBadge" class="badge warn">Belum Login</span>
+        <button type="button" class="menu-btn" id="btnOpenMenu" aria-label="Buka Pengaturan Login & Cloud" onclick="toggleSettingsDrawer(true)">&#9776;</button>
+      </div>
     </div>
 
     <!-- Total & Saldo Per Rekening -->
@@ -406,11 +449,15 @@
       <div id="txList"></div>
     </div>
 
-    <!-- Koneksi Supabase, Login Akun & Gemini API -->
-    <div class="card">
-      <div class="row-between" style="margin-bottom: 10px;">
-        <h2 style="font-size:1.0rem; margin:0;">Pengaturan Koneksi Cloud, Login & AI</h2>
-        <span id="userEmailLabel" class="tx-meta"></span>
+    <!-- Laci Pengaturan Cloud, Login & AI (Menu Garis Tiga) -->
+    <div id="settingsBackdrop" class="drawer-backdrop hidden" onclick="toggleSettingsDrawer(false)"></div>
+    <aside id="settingsDrawer" class="drawer-panel hidden" aria-label="Pengaturan Cloud, Login & AI">
+      <div class="row-between" style="margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
+        <div>
+          <h2 style="font-size:1.05rem; margin:0;">Pengaturan Cloud, Login & AI</h2>
+          <div id="userEmailLabel" class="tx-meta"></div>
+        </div>
+        <button type="button" class="btn-mini del" onclick="toggleSettingsDrawer(false)">Tutup</button>
       </div>
       <div class="form-grid">
         <div>
@@ -439,7 +486,7 @@
         <button type="button" class="btn-danger hidden" id="btnLogout" onclick="logoutCloud()">Logout Akun</button>
       </div>
       <div id="sbStatus" class="status"></div>
-    </div>
+    </aside>
   </div>
 
   <script>
@@ -510,6 +557,14 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function toggleSettingsDrawer(open) {
+      const backdrop = document.getElementById("settingsBackdrop");
+      const drawer = document.getElementById("settingsDrawer");
+      if (!backdrop || !drawer) return;
+      backdrop.classList.toggle("hidden", !open);
+      drawer.classList.toggle("hidden", !open);
     }
 
     function updateAuthBadge() {
@@ -824,6 +879,25 @@
       }
     }
 
+    async function notifyTelegramNewTx(txRecord) {
+      try {
+        if (!isSupabaseReady() || !txRecord) return;
+        const baseUrl = sbConfig.url.replace(/\/+$/, "");
+        const bearerToken = sbSession?.access_token ? sbSession.access_token : sbConfig.key;
+        await fetch(`${baseUrl}/functions/v1/telegram-tx-notify`, {
+          method: "POST",
+          headers: {
+            "apikey": sbConfig.key,
+            "Authorization": `Bearer ${bearerToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ record: txRecord })
+        });
+      } catch (e) {
+        // Jangan ganggu alur simpan transaksi jika notifikasi gagal/tertunda
+      }
+    }
+
     async function refreshSupabaseSession() {
       if (!isSupabaseReady() || !sbSession?.refresh_token) return false;
       const baseUrl = sbConfig.url.replace(/\/+$/, "");
@@ -952,6 +1026,7 @@
         document.getElementById("sbStatus").style.color = "var(--accent)";
         document.getElementById("sbStatus").textContent = "Data berhasil dimuat dari Supabase.";
         renderUI();
+        if (sbSession && sbSession.access_token) toggleSettingsDrawer(false);
       } catch (err) {
         document.getElementById("sbStatus").style.color = "var(--danger)";
         document.getElementById("sbStatus").textContent = "Akses ditolak / belum login: " + err.message;
@@ -1291,10 +1366,12 @@
               body: JSON.stringify(payload)
             });
           } else {
-            await sbFetch("transactions", {
+            const createdRows = await sbFetch("transactions", {
               method: "POST",
               body: JSON.stringify(payload)
             });
+            const createdTx = Array.isArray(createdRows) && createdRows[0] ? createdRows[0] : payload;
+            notifyTelegramNewTx(createdTx);
           }
           await loadData();
           txStatus.style.color = "var(--accent)";
